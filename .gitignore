@@ -1,0 +1,18 @@
+# Entorno virtual y cachés de Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secretos de Streamlit (mantiene config.toml)
+.streamlit/secrets.toml
+
+# Archivos temporales del sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Capa intermedia reconstruible (mantiene 01_raw y 03_model)
+data/02_staging/

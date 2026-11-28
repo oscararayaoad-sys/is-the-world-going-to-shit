@@ -1,0 +1,12 @@
+# App & Visualización
+streamlit>=1.38.0
+plotly>=5.24.0
+
+# ETL, Parquet y Consultas en Memoria
+pandas>=2.2.0
+pyarrow>=17.0.0
+duckdb>=1.1.0
+openpyxl>=3.1.5
+
+# Calidad de Datos y Pruebas
+pytest>=8.3.0
