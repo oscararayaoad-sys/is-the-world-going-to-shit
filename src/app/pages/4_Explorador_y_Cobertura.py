@@ -12,6 +12,13 @@ from src.app.components import (
 from src.metrics.data_loader import get_connection
 from src.metrics.indexing import calcular_indice_base_100
 
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 st.set_page_config(
     page_title="Explorador por País y Cobertura (1995–2025)",
     page_icon="🔍",

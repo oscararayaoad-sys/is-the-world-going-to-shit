@@ -4,6 +4,13 @@ import streamlit as st
 
 from src.app.components import cached_serie_agregada, render_sidebar
 
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 st.set_page_config(
     page_title="Tensión Sistémica y Clima (1995–2025)",
     page_icon="🌡️",
