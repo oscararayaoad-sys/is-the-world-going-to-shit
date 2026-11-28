@@ -1,121 +1,109 @@
 # ¿El mundo está mejor o peor que hace 30 años? (1995–2025)
 
-Dashboard analítico *end-to-end* construido en **Python, DuckDB, Parquet, Plotly y Streamlit** para evaluar con rigor empírico la evolución socioeconómica, de salud, seguridad y clima global entre **1995 y 2025**.
+[![Abrir Dashboard en Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://is-the-world-going-to-sht.streamlit.app/)
 
-## Matriz de Indicadores
+**Explora la app en vivo:** [https://is-the-world-going-to-sht.streamlit.app/](https://is-the-world-going-to-sht.streamlit.app/)
 
-| Dimensión | `indicador_id` | Fuente principal | Polaridad ("Mejor") | Granularidad | Base PPA | 
-| ----- | ----- | ----- | ----- | ----- | ----- | 
-| Salud | `mort_infantil_u5` | UNICEF / UN IGME | Menor ($-1$) | `PAIS_ANIO` | — | 
-| Salud | `esperanza_vida` | OMS / ONU | Mayor ($+1$) | `PAIS_ANIO` | — | 
-| Nutrición | `stunting_u5` | UNICEF / OMS | Menor ($-1$) | `PAIS_ANIO` | — | 
-| Infraestructura | `acceso_electricidad` | Banco Mundial | Mayor ($+1$) | `PAIS_ANIO` | — | 
-| Economía | `pib_pc_ppa` | Banco Mundial | Mayor ($+1$) | `PAIS_ANIO` | **2021** | 
-| Economía | `pobreza_extrema_215` | Banco Mundial | Menor ($-1$) | `PAIS_ANIO` | **2021** | 
-| Desigualdad | `indice_gini` | Banco Mundial (PIP) | Menor ($-1$) | `PAIS_ANIO` | — | 
-| Seguridad | `homicidios_100k` | UNODC / Banco Mundial | Menor ($-1$) | `PAIS_ANIO` | — | 
-| Clima | `co2_ppm` | NOAA Mauna Loa / OWID | Menor ($-1$) | `GLOBAL_ANIO` | — | 
-| Clima | `anomalia_temp_c` | NASA GISS (J-D) / OWID | Menor ($-1$) | `GLOBAL_ANIO` | — | 
+---
 
-## Reglas Metodológicas Implementadas
+## ¿Qué responde este proyecto?
 
-1. **Ponderación poblacional estricta:** Todas las agregaciones de indicadores `PAIS_ANIO` se ponderan por `poblacion_total` (UN World Population Prospects). Nunca se utilizan promedios simples entre países.
+Todos tenemos la sensación de que el mundo va a peor, pero ¿qué dicen los datos cuando miramos tres décadas completas? Este dashboard interactivo cruza **10 indicadores oficiales** de salud, nutrición, economía, desigualdad, violencia y clima entre **1995 y 2025** para responder la pregunta sin sesgos de titulares.
 
-2. **Asimetría en seguridad:** `homicidios_100k` se evalúa mediante **mediana** en KPIs e Índice Base 100, y se contrasta frente al promedio ponderado en la Página 3.
+### El veredicto en corto
+Los datos muestran dos historias ocurriendo al mismo tiempo:
+* **En bienestar humano, el mundo mejoró de forma contundente:** vivimos más años (de 66,2 a 73,5 años en promedio), la mortalidad infantil cayó más de un 60%, el acceso a electricidad pasó del 72% al 92% y el ingreso promedio por persona (PIB per cápita PPA) casi se duplicó.
+* **En el frente climático, el retroceso es sostenido:** la concentración de $CO_2$ subió de 361 a 427 ppm y la anomalía térmica global pasó de +0,44 °C a +1,19 °C respecto al promedio 1951–1980.
+* **En desigualdad, pobreza extrema y violencia, el panorama es mixto y exige cautela:** dependen de encuestas no anuales con rezago de publicación en 2024–2025, por lo que la app muestra siempre qué porcentaje de la población tiene datos reales en cada año.
 
-3. **Control de dispersión y sesgo en Gini:** Se conserva el metadato `tipo_medicion_gini` (`income` vs. `consumption`), se resuelven colisiones país-año priorizando observaciones reales y se aplica interpolación lineal acotada ($\le 3$ años) con bandera auditable (`es_imputado`) y control de activación en el sidebar.
+---
 
-4. **Comparabilidad monetaria:** `pib_pc_ppa` y `pobreza_extrema_215` operan homologados en dólares internacionales constantes **PPA 2021**.
+## ¿Qué puedes explorar en el dashboard?
 
-5. **Índice Base 100 polarizado (`1995 = 100`):** Permite comparar variables con unidades distintas en un mismo eje donde subir sobre 100 siempre indica progreso:
+1. **Resumen Global (`Home`):** 10 tarjetas en formato pregunta + subtítulo métrico, gráfico de qué mejoró y qué empeoró desde 1995 y evolución comparada en Índice Base 100.
+2. **Progreso Humano:** tendencias ponderadas por población de salud, nutrición, electricidad e ingresos, más un gráfico animado de burbujas (estilo Gapminder) que cruza ingresos vs. salud por país.
+3. **Tensión y Clima:** series planetarias de $CO_2$ y temperatura, comparación entre promedio y mediana en homicidios, y desigualdad (Gini) separada por encuestas de ingresos vs. consumo.
+4. **Explorador y Cobertura:** comparador de hasta 5 países con descarga directa en CSV y mapa de calor para auditar qué tan completos están los datos año a año.
 
-   * Polaridad $+1$:
-     $$
-     I_t = 100 \times \frac{V_t}{V_{\text{base}}}
-     $$
+### Diseño accesible y 100% en español
+* **Paleta apta para daltonismo:** escala **Okabe-Ito** (azul/naranja en lugar de verde/rojo) y `YlGnBu` en el mapa de calor, combinada con distintos estilos de línea y marcadores.
+* **Interfaz unificada:** países, regiones, niveles de ingreso y notas metodológicas (`?`) traducidos y centralizados en `src/app/i18n_es.py`.
 
-   * Polaridad $-1$:
-     $$
-     I_t = 100 \times \left(2 - \frac{V_t}{V_{\text{base}}}\right)
-     $$
+---
 
-6. **Separación de granularidad:** Las series climáticas (`GLOBAL_ANIO`) residen en `fact_clima_global.parquet`, aisladas de `fact_indicadores_pais.parquet` para impedir duplicaciones *many-to-many* y mantenerlas inmunes a filtros regionales.
+## Los 10 indicadores y sus fuentes
 
-## Arquitectura del Proyecto
+| Pregunta | Métrica | Fuente principal | Dirección deseable | Escala |
+| :--- | :--- | :--- | :---: | :--- |
+| ¿Vivimos más años? | Esperanza de vida al nacer (años) | OMS / ONU | Mayor es mejor | País / Año |
+| ¿Sobreviven más niños? | Mortalidad infantil (<5 años, por 1.000 nac. vivos) | UNICEF / UN IGME | Menor es mejor | País / Año |
+| ¿Crecen mejor nutridos los niños? | Desnutrición crónica infantil (% <5 años) | UNICEF / OMS | Menor es mejor | País / Año |
+| ¿Más gente tiene luz en casa? | Acceso a electricidad (% población) | Banco Mundial | Mayor es mejor | País / Año |
+| ¿Produce más riqueza cada persona? | Ingreso promedio · PIB per cápita (USD PPA 2021) | Banco Mundial | Mayor es mejor | País / Año |
+| ¿Hay menos personas en pobreza extrema? | Pobreza extrema (% < $2,15/día PPA 2021) | Banco Mundial | Menor es mejor | País / Año |
+| ¿Somos más o menos desiguales? | Desigualdad de ingresos · Índice de Gini (0–100) | Banco Mundial (PIP) | Menor es mejor | País / Año |
+| ¿Es el mundo menos violento? | Tasa de homicidios intencionales (por 100.000 hab.) | UNODC / Banco Mundial | Menor es mejor | País / Año |
+| ¿Cuánto $CO_2$ acumulamos en el aire? | Concentración atmosférica de $CO_2$ (ppm) | NOAA Mauna Loa | Menor es mejor | Global / Año |
+| ¿Cuánto se calentó el planeta? | Anomalía de temperatura global (°C vs. 1951–1980) | NASA GISS | Menor es mejor | Global / Año |
 
-```text
+---
+
+## Rigor metodológico y limitaciones transparentes
+
+* **Ponderación poblacional:** los promedios globales y regionales se ponderan con la población anual de cada país (UN WPP), para que cada persona pese igual sin importar el tamaño del país.
+* **Control de casos extremos en homicidios:** se complementa el promedio ponderado con la **mediana** y se aclara explícitamente que UNODC excluye muertes por guerras o conflictos armados.
+* **Transparencia en desigualdad (Gini):** nunca se mezclan encuestas de *ingresos* y *consumo* sin visibilidad. El usuario puede activar o desactivar desde el menú lateral el relleno lineal acotado entre encuestas (máx. 3 años).
+* **Comparabilidad monetaria:** PIB per cápita y pobreza extrema están homologados a **dólares internacionales constantes PPA 2021**.
+* **Separación de granularidad:** los datos climáticos viven en una tabla de hechos independiente (`fact_clima_global`) para evitar duplicaciones y garantizar que no se alteren con filtros regionales.
+* **Alertas de rezago de publicación:** cuando la cobertura poblacional del año más reciente cae bajo el 50% (como ocurre en desnutrición crónica, pobreza extrema y Gini en 2024–2025), el dashboard muestra una alerta visible (`⚠️ Muestra pequeña`).
+
+---
+
+## Arquitectura técnica (para perfiles de datos)
+
+El proyecto sigue una arquitectura **Medallion** ligera con esquema en estrella en **Parquet** consultado en memoria con **DuckDB**:
+
+~~~text
 is-the-world-going-to-shit/
 ├── data/
-│   ├── 01_raw/                     # 11 CSV crudos (UN, WB, WHO, UNODC, NOAA, NASA)
-│   ├── 02_staging/                 # Tablas intermedias limpias (Parquet)
-│   └── 03_model/                   # Esquema en Estrella final (6 tablas Parquet)
-│       ├── dim_tiempo.parquet            (31 filas | 1995-2025)
-│       ├── dim_indicador.parquet         (10 filas | metadatos, polaridad y PPA)
-│       ├── dim_pais.parquet              (217 filas | ISO-3, región, grupo ingreso)
-│       ├── fact_poblacion.parquet        (6,727 filas | 217 países x 31 años)
-│       ├── fact_indicadores_pais.parquet (33,797 filas | métricas PAIS_ANIO)
-│       └── fact_clima_global.parquet     (62 filas | 2 indicadores x 31 años)
+│   ├── 01_raw/                  # CSV originales de Banco Mundial, PIP, NOAA y NASA GISS
+│   ├── 02_staging/              # Series normalizadas a ISO-3 e interpolación acotada de Gini
+│   └── 03_model/                # Capa Gold (Esquema en Estrella en Parquet)
+│       ├── dim_pais.parquet
+│       ├── dim_tiempo.parquet
+│       ├── dim_indicador.parquet
+│       ├── fact_poblacion.parquet
+│       ├── fact_indicadores_pais.parquet
+│       └── fact_clima_global.parquet
 ├── src/
-│   ├── config.py                   # Rutas, constantes y semilla de dim_indicador
-│   ├── etl/
-│   │   ├── 02_transform_gini.py    # Limpieza, homologación e imputación acotada de Gini
-│   │   └── 03_build_star_schema.py # Validación de PK/FK y escritura en data/03_model/
-│   ├── metrics/
-│   │   ├── data_loader.py          # Conexión DuckDB en memoria sobre Parquet
-│   │   ├── aggregations.py         # Ponderación poblacional, mediana y cobertura %
-│   │   └── indexing.py             # Cálculo del Índice Base 100 polarizado
-│   └── app/
-│       ├── Home.py                 # Pág. 1: Balance Ejecutivo, KPIs, Barras y Base 100
-│       ├── components.py           # Sidebar global, caché DuckDB y tooltips metodológicos
-│       └── pages/
-│           ├── 2_Progreso_Humano.py        # Pág. 2: Panel 2x3 y Bubble Chart (Gapminder)
-│           ├── 3_Tension_y_Clima.py        # Pág. 3: Clima global, Homicidios y Gini
-│           └── 4_Explorador_y_Cobertura.py # Pág. 4: Multi-país, CSV auditable y Heatmap
-└── tests/
-    └── test_metrics.py             # Pruebas unitarias de polaridad, cobertura y granularidad
-```
+│   ├── config.py                # Rutas, constantes y metadatos base
+│   ├── etl/                     # Validación, transformación y construcción del modelo
+│   ├── metrics/                 # Consultas DuckDB, agregaciones ponderadas e Índice Base 100
+│   └── app/                     # Interfaz Streamlit, componentes y glosario/traducciones (i18n_es.py)
+├── tests/
+│   └── test_metrics.py          # Pruebas unitarias de polaridad, cobertura y granularidad
+├── requirements.txt
+└── README.md
+~~~
 
-## Instalación y Ejecución (Windows / CMD)
+### Ejecución local (Windows / CMD)
 
-### 1. Entorno virtual y dependencias
-
-```cmd
+~~~cmd
+# 1. Crear y activar entorno virtual
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-```
 
-### 2. Ejecutar el pipeline ETL (Staging a Esquema en Estrella)
-
-```cmd
-python -m src.etl.02_transform_gini
+# 2. (Opcional) Reconstruir el esquema en estrella desde data/01_raw/
+python -m src.etl.01_extract_validate
+python -m src.etl.02_transform
 python -m src.etl.03_build_star_schema
-```
 
-### 3. Ejecutar pruebas unitarias
-
-```cmd
+# 3. Ejecutar pruebas unitarias
 python -m pytest -v
-```
 
-### 4. Iniciar el dashboard en Streamlit
-
-```cmd
+# 4. Iniciar el dashboard
 python -m streamlit run src/app/Home.py
-```
+~~~
 
 Abrir en el navegador: `http://localhost:8501`
-
-## Auditoría de Sesgos y Cobertura
-
-* **Rezago de reporte (*reporting lag*):** `stunting_u5`, `pobreza_extrema_215` e `indice_gini` dependen de encuestas no anuales, cayendo por debajo del $5\%$ de cobertura poblacional en 2024–2025. El dashboard alerta automáticamente con un indicador visual cuando la cobertura de cierre es $< 50\%$ y permite inspeccionar el detalle año a año en el Heatmap de la Página 4.
-
-* **Exclusión de conflictos armados:** `homicidios_100k` (UNODC) mide homicidios intencionales y excluye bajas en guerras o conflictos armados.
-
-* **Línea base climática:** `anomalia_temp_c` (NASA GISS) mide la desviación en $^{\circ}\text{C}$ respecto al promedio **1951–1980**, no respecto a la era preindustrial (1850–1900).
-
-* **Cobertura inicial en infraestructura:** `acceso_electricidad` parte con $62.3\%$ de cobertura poblacional en 1995 y alcanza $\approx 100\%$ desde 2010.
-
-## Transparencia y Asistencia de IA
-
-El diseño técnico de este repositorio —incluyendo la arquitectura del Esquema en Estrella, la estructuración del pipeline ETL en Python, las consultas analíticas en DuckDB, las pruebas unitarias (`pytest`) y la interfaz multipágina en Streamlit/Plotly— fue desarrollado con asistencia de **Google Gemini**. Todas las fuentes de datos, transformaciones, validaciones de integridad y resultados empíricos fueron ejecutados, auditados y verificados localmente sobre los archivos oficiales descargados en `data/01_raw/`.

@@ -1,9 +1,23 @@
 import streamlit as st
 
+from src.app.i18n_es import (
+    INDICADOR_UI,
+    traducir_ingreso,
+    traducir_region,
+)
 from src.config import ANIO_FIN, ANIO_INICIO
 from src.metrics.aggregations import get_resumen_30_anos, get_serie_agregada
 from src.metrics.data_loader import load_dim_indicador, load_dim_pais
 from src.metrics.indexing import calcular_indice_base_100
+
+# Compatibilidad con referencias previas a los tooltips
+TOOLTIP_NOTAS_METODOLOGICAS = {k: v["tooltip"] for k, v in INDICADOR_UI.items()}
+
+_GINI_OPCIONES = {
+    "Todas": None,
+    "Por ingresos": "income",
+    "Por consumo": "consumption",
+}
 
 
 @st.cache_data(show_spinner=False)
@@ -80,62 +94,99 @@ def cached_indice_base_100(
 
 
 def render_sidebar() -> dict:
-    """Renderiza los filtros globales y devuelve un diccionario estandarizado."""
+    """Renderiza los filtros globales en español y devuelve valores internos para DuckDB."""
     dim_pais = cached_dim_pais()
-    regiones_disp = sorted(dim_pais["region"].dropna().unique().tolist())
-    ingresos_disp = sorted(dim_pais["grupo_ingreso"].dropna().unique().tolist())
 
-    st.sidebar.title("Filtros Globales")
+    regiones_raw = sorted(dim_pais["region"].dropna().unique().tolist())
+    regiones_es_a_raw = {traducir_region(r): r for r in regiones_raw}
+    regiones_es_opts = sorted(regiones_es_a_raw.keys())
+
+    orden_ingresos = [
+        "Ingreso alto",
+        "Ingreso mediano alto",
+        "Ingreso mediano bajo",
+        "Ingreso bajo",
+        "No clasificado",
+    ]
+    ingresos_raw = dim_pais["grupo_ingreso"].dropna().unique().tolist()
+    ingresos_es_a_raw = {traducir_ingreso(g): g for g in ingresos_raw}
+    ingresos_es_opts = sorted(
+        ingresos_es_a_raw.keys(),
+        key=lambda x: orden_ingresos.index(x) if x in orden_ingresos else 99,
+    )
+
+    st.sidebar.title("¿Qué datos quieres explorar?")
+    st.sidebar.caption("Ajusta el período, las regiones o el nivel de ingreso.")
 
     rango_anios = st.sidebar.slider(
-        "Ventana temporal",
+        "Período de análisis",
         min_value=ANIO_INICIO,
         max_value=ANIO_FIN,
         value=(ANIO_INICIO, ANIO_FIN),
+        help=(
+            "Define el rango de años. El primer año seleccionado actúa como base (100) "
+            "en los gráficos comparativos."
+        ),
         key="filtro_anios",
     )
 
-    regiones = st.sidebar.multiselect(
-        "Región (Banco Mundial)",
-        options=regiones_disp,
+    regiones_sel_es = st.sidebar.multiselect(
+        "Regiones del mundo",
+        options=regiones_es_opts,
         default=[],
-        help="Aplica solo a indicadores PAIS_ANIO. Las series climáticas son globales.",
-        key="filtro_regiones",
+        placeholder="Todas las regiones",
+        help=(
+            "Filtra indicadores por país. El CO₂ y la temperatura son mediciones "
+            "planetarias y no cambian con este filtro."
+        ),
+        key="filtro_regiones_es",
     )
 
-    grupos_ingreso = st.sidebar.multiselect(
-        "Grupo de ingreso",
-        options=ingresos_disp,
+    ingresos_sel_es = st.sidebar.multiselect(
+        "Nivel de ingreso del país",
+        options=ingresos_es_opts,
         default=[],
-        key="filtro_ingresos",
+        placeholder="Todos los niveles",
+        help="Clasificación del Banco Mundial según ingreso nacional bruto por habitante.",
+        key="filtro_ingresos_es",
     )
 
     st.sidebar.divider()
-    st.sidebar.subheader("Control Metodológico: Gini")
+    st.sidebar.subheader("Opciones para desigualdad (Gini)")
     incluir_imputados = st.sidebar.toggle(
-        "Incluir imputados (≤ 3 años)",
+        "Rellenar vacíos entre encuestas (máx. 3 años)",
         value=True,
+        help=(
+            "Actívalo para estimar años sin encuesta usando los datos inmediatamente "
+            "anteriores y posteriores (máximo 3 años de brecha)."
+        ),
         key="filtro_gini_imputados",
     )
-    gini_opcion = st.sidebar.radio(
-        "Tipo de medición (welfare_type)",
-        options=["Todos", "income", "consumption"],
+    gini_opcion_es = st.sidebar.radio(
+        "¿Cómo se mide la desigualdad?",
+        options=list(_GINI_OPCIONES.keys()),
         index=0,
         horizontal=True,
-        key="filtro_gini_tipo",
+        help=(
+            "Las encuestas de ingresos suelen dar valores más altos que las de consumo. "
+            "Filtra aquí si quieres ver solo un tipo."
+        ),
+        key="filtro_gini_tipo_es",
     )
-    tipo_medicion_gini = None if gini_opcion == "Todos" else gini_opcion
 
     st.sidebar.divider()
-    st.sidebar.caption("Base PPA homologada: **2021** · Granularidad climática separada (`GLOBAL_ANIO`).")
+    st.sidebar.caption("Precios comparables en **USD PPA 2021** · Clima medido a escala global.")
+
+    regiones_out = tuple(regiones_es_a_raw[r] for r in regiones_sel_es) if regiones_sel_es else None
+    ingresos_out = tuple(ingresos_es_a_raw[g] for g in ingresos_sel_es) if ingresos_sel_es else None
 
     return {
         "anio_inicio": rango_anios[0],
         "anio_fin": rango_anios[1],
-        "regiones": tuple(regiones) if regiones else None,
-        "grupos_ingreso": tuple(grupos_ingreso) if grupos_ingreso else None,
+        "regiones": regiones_out,
+        "grupos_ingreso": ingresos_out,
         "incluir_imputados": incluir_imputados,
-        "tipo_medicion_gini": tipo_medicion_gini,
+        "tipo_medicion_gini": _GINI_OPCIONES[gini_opcion_es],
     }
 
 
@@ -149,46 +200,3 @@ def format_valor(valor: float | None, unidad: str) -> str:
     if "°C" in unidad:
         return f"{valor:+.2f} °C"
     return f"{valor:,.2f}"
-
-TOOLTIP_NOTAS_METODOLOGICAS = {
-    "esperanza_vida": (
-        "Promedio ponderado por población (UN WPP). Serie hasta 2024; incluye estimaciones "
-        "demográficas en países con registro civil incompleto."
-    ),
-    "mort_infantil_u5": (
-        "Defunciones <5 años por 1,000 nacidos vivos (UN IGME). Promedio ponderado por población; "
-        "serie hasta 2024. Polaridad negativa (menor es mejor)."
-    ),
-    "stunting_u5": (
-        "Prevalencia de retraso en crecimiento (<5 años). Serie muy dispersa (encuestas no anuales) "
-        "y rezago severo en 2024 (cobertura <5%). Revisar Heatmap en Pág. 4."
-    ),
-    "acceso_electricidad": (
-        "Porcentaje de población con acceso eléctrico (Banco Mundial). Cobertura inicial parcial "
-        "en los años 90 (62.3% en 1995) y casi total desde 2010."
-    ),
-    "pib_pc_ppa": (
-        "PIB per cápita en dólares internacionales constantes (Base PPA 2021). Ponderado por "
-        "población; no captura desigualdad interna."
-    ),
-    "pobreza_extrema_215": (
-        "Población bajo línea de pobreza extrema en Base PPA 2021 (homologada con PIB). "
-        "Depende de encuestas de hogares no anuales; baja cobertura en 2024–2025 por rezago de reporte."
-    ),
-    "indice_gini": (
-        "Escala 0–100 (WB PIP). Distingue encuestas de ingreso (income) y consumo (consumption). "
-        "Permite activar/desactivar interpolación lineal acotada (≤3 años) desde el sidebar."
-    ),
-    "homicidios_100k": (
-        "Homicidios intencionales por 100k hab. (UNODC). Excluye muertes por guerras o conflictos "
-        "armados. Evaluado con MEDIANA por asimetría extrema; rezago de reporte tras 2021."
-    ),
-    "co2_ppm": (
-        "Concentración atmosférica media anual (NOAA Mauna Loa). Granularidad GLOBAL_ANIO: "
-        "no se altera con filtros regionales o de ingreso."
-    ),
-    "anomalia_temp_c": (
-        "Anomalía térmica global anual J-D (NASA GISS) medida en °C sobre la línea base 1951–1980. "
-        "Granularidad GLOBAL_ANIO: independiente de filtros geográficos."
-    ),
-}
