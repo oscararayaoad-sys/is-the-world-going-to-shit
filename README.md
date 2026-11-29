@@ -1,109 +1,134 @@
 # ¿El mundo está mejor o peor que hace 30 años? (1995–2025)
 
-[![Abrir Dashboard en Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://is-the-world-going-to-sht.streamlit.app/)
+**Global Indicators Analytical Dashboard** · Creado por **Oscar Araya D.**
 
-**Explora la app en vivo:** [https://is-the-world-going-to-sht.streamlit.app/](https://is-the-world-going-to-sht.streamlit.app/)
-
----
-
-## ¿Qué responde este proyecto?
-
-Todos tenemos la sensación de que el mundo va a peor, pero ¿qué dicen los datos cuando miramos tres décadas completas? Este dashboard interactivo cruza **10 indicadores oficiales** de salud, nutrición, economía, desigualdad, violencia y clima entre **1995 y 2025** para responder la pregunta sin sesgos de titulares.
-
-### El veredicto en corto
-Los datos muestran dos historias ocurriendo al mismo tiempo:
-* **En bienestar humano, el mundo mejoró de forma contundente:** vivimos más años (de 66,2 a 73,5 años en promedio), la mortalidad infantil cayó más de un 60%, el acceso a electricidad pasó del 72% al 92% y el ingreso promedio por persona (PIB per cápita PPA) casi se duplicó.
-* **En el frente climático, el retroceso es sostenido:** la concentración de $CO_2$ subió de 361 a 427 ppm y la anomalía térmica global pasó de +0,44 °C a +1,19 °C respecto al promedio 1951–1980.
-* **En desigualdad, pobreza extrema y violencia, el panorama es mixto y exige cautela:** dependen de encuestas no anuales con rezago de publicación en 2024–2025, por lo que la app muestra siempre qué porcentaje de la población tiene datos reales en cada año.
+Dashboard analítico interactivo construido en **Python + Streamlit + Plotly** que evalúa con rigor empírico la evolución global entre **1995 y 2025** a través de **10 indicadores clave** de progreso humano, tensión sistémica y clima.
 
 ---
 
-## ¿Qué puedes explorar en el dashboard?
+## Arquitectura y Funcionalidades Principales
 
-1. **Resumen Global (`Home`):** 10 tarjetas en formato pregunta + subtítulo métrico, gráfico de qué mejoró y qué empeoró desde 1995 y evolución comparada en Índice Base 100.
-2. **Progreso Humano:** tendencias ponderadas por población de salud, nutrición, electricidad e ingresos, más un gráfico animado de burbujas (estilo Gapminder) que cruza ingresos vs. salud por país.
-3. **Tensión y Clima:** series planetarias de $CO_2$ y temperatura, comparación entre promedio y mediana en homicidios, y desigualdad (Gini) separada por encuestas de ingresos vs. consumo.
-4. **Explorador y Cobertura:** comparador de hasta 5 países con descarga directa en CSV y mapa de calor para auditar qué tan completos están los datos año a año.
-
-### Diseño accesible y 100% en español
-* **Paleta apta para daltonismo:** escala **Okabe-Ito** (azul/naranja en lugar de verde/rojo) y `YlGnBu` en el mapa de calor, combinada con distintos estilos de línea y marcadores.
-* **Interfaz unificada:** países, regiones, niveles de ingreso y notas metodológicas (`?`) traducidos y centralizados en `src/app/i18n_es.py`.
-
----
-
-## Los 10 indicadores y sus fuentes
-
-| Pregunta | Métrica | Fuente principal | Dirección deseable | Escala |
-| :--- | :--- | :--- | :---: | :--- |
-| ¿Vivimos más años? | Esperanza de vida al nacer (años) | OMS / ONU | Mayor es mejor | País / Año |
-| ¿Sobreviven más niños? | Mortalidad infantil (<5 años, por 1.000 nac. vivos) | UNICEF / UN IGME | Menor es mejor | País / Año |
-| ¿Crecen mejor nutridos los niños? | Desnutrición crónica infantil (% <5 años) | UNICEF / OMS | Menor es mejor | País / Año |
-| ¿Más gente tiene luz en casa? | Acceso a electricidad (% población) | Banco Mundial | Mayor es mejor | País / Año |
-| ¿Produce más riqueza cada persona? | Ingreso promedio · PIB per cápita (USD PPA 2021) | Banco Mundial | Mayor es mejor | País / Año |
-| ¿Hay menos personas en pobreza extrema? | Pobreza extrema (% < $2,15/día PPA 2021) | Banco Mundial | Menor es mejor | País / Año |
-| ¿Somos más o menos desiguales? | Desigualdad de ingresos · Índice de Gini (0–100) | Banco Mundial (PIP) | Menor es mejor | País / Año |
-| ¿Es el mundo menos violento? | Tasa de homicidios intencionales (por 100.000 hab.) | UNODC / Banco Mundial | Menor es mejor | País / Año |
-| ¿Cuánto $CO_2$ acumulamos en el aire? | Concentración atmosférica de $CO_2$ (ppm) | NOAA Mauna Loa | Menor es mejor | Global / Año |
-| ¿Cuánto se calentó el planeta? | Anomalía de temperatura global (°C vs. 1951–1980) | NASA GISS | Menor es mejor | Global / Año |
+* **Navegación fluida sin recargas:** Enrutamiento centralizado mediante `st.navigation()` en `src/app/Home.py`, eliminando parpadeos visuales al cambiar de sección.
+* **Interfaz bilingüe (ES / EN):** Traducción completa de interfaz, metadatos de indicadores, regiones, grupos de ingreso y países centralizada en `src/app/i18n.py`.
+* **Accesibilidad y diseño ejecutivo:**
+  * **Modo oscuro por defecto** con alternancia en vivo a modo claro (`src/app/theme.py`).
+  * **Modo daltónico (paleta Okabe-Ito)** con diferenciación adicional mediante estilos de trazo y marcadores.
+  * Diseño limpio orientado a lectura analítica, sin emojis y con barra fija superior de autoría.
+* **Filtros globales persistentes (`render_sidebar`):** Sincronizados entre todas las páginas para ventana temporal (`1995–2025`), regiones del mundo, grupos de ingreso del Banco Mundial, **aislamiento por países específicos (`iso3_list`)**, imputación acotada de Gini y tipo de encuesta (ingreso vs. consumo).
 
 ---
 
-## Rigor metodológico y limitaciones transparentes
+## Matriz de Indicadores (10 Métricas)
 
-* **Ponderación poblacional:** los promedios globales y regionales se ponderan con la población anual de cada país (UN WPP), para que cada persona pese igual sin importar el tamaño del país.
-* **Control de casos extremos en homicidios:** se complementa el promedio ponderado con la **mediana** y se aclara explícitamente que UNODC excluye muertes por guerras o conflictos armados.
-* **Transparencia en desigualdad (Gini):** nunca se mezclan encuestas de *ingresos* y *consumo* sin visibilidad. El usuario puede activar o desactivar desde el menú lateral el relleno lineal acotado entre encuestas (máx. 3 años).
-* **Comparabilidad monetaria:** PIB per cápita y pobreza extrema están homologados a **dólares internacionales constantes PPA 2021**.
-* **Separación de granularidad:** los datos climáticos viven en una tabla de hechos independiente (`fact_clima_global`) para evitar duplicaciones y garantizar que no se alteren con filtros regionales.
-* **Alertas de rezago de publicación:** cuando la cobertura poblacional del año más reciente cae bajo el 50% (como ocurre en desnutrición crónica, pobreza extrema y Gini en 2024–2025), el dashboard muestra una alerta visible (`⚠️ Muestra pequeña`).
+| Dimensión | Indicador | Fuente principal | Polaridad ("Mejor") | Granularidad |
+| :--- | :--- | :--- | :--- | :--- |
+| Salud | Mortalidad infantil (menores de 5 años) | UNICEF / UN IGME | Menor es mejor (`-1`) | País / Año |
+| Salud | Esperanza de vida al nacer | OMS / ONU | Mayor es mejor (`+1`) | País / Año |
+| Nutrición | Retraso en crecimiento (*Stunting* <5 años) | UNICEF / OMS | Menor es mejor (`-1`) | País / Año |
+| Infraestructura | Acceso a electricidad (% población) | Banco Mundial | Mayor es mejor (`+1`) | País / Año |
+| Economía | PIB per cápita (USD PPA 2021 constante) | Banco Mundial | Mayor es mejor (`+1`) | País / Año |
+| Economía | Tasa de pobreza extrema ($2.15 PPA) | Banco Mundial (PIP) | Menor es mejor (`-1`) | País / Año |
+| Desigualdad | Índice de Gini | Banco Mundial (PIP) | Menor es mejor (`-1`) | País / Año (disperso) |
+| Seguridad | Homicidios intencionales (por 100k hab.) | UNODC / Banco Mundial | Menor es mejor (`-1`) | País / Año |
+| Clima | Concentración de CO₂ (ppm) | NOAA / OWID | Menor es mejor (`-1`) | Global / Año |
+| Clima | Anomalía de temperatura global (°C) | NASA GISS / OWID | Menor es mejor (`-1`) | Global / Año |
 
 ---
 
-## Arquitectura técnica (para perfiles de datos)
+## Reglas Metodológicas Implementadas
 
-El proyecto sigue una arquitectura **Medallion** ligera con esquema en estrella en **Parquet** consultado en memoria con **DuckDB**:
+1. **Ponderación poblacional:** Ningún indicador de nivel país se agrega mediante promedios simples. Todas las agregaciones cruzan contra población anual (`fact_poblacion`, UN World Population Prospects) y reportan el porcentaje de cobertura poblacional.
+2. **Control de asimetría extrema:** La tasa de homicidios intencionales se reporta contrastando el promedio ponderado con la **mediana global** para evitar distorsiones por valores atípicos.
+3. **Manejo de series dispersas (Gini):** Incorpora interpolación acotada a un máximo de 3 años (activable/desactivable desde la barra lateral) y separación explícita entre encuestas de **ingreso** y **consumo**.
+4. **Comparabilidad monetaria:** PIB per cápita y pobreza extrema utilizan dólares internacionales constantes ajustados por paridad de poder adquisitivo (PPA).
+5. **Estandarización comparativa (Índice Base 100):** Las trayectorias multi-indicador se normalizan a `Año inicio = 100` y se ajustan por polaridad (`+1` o `-1`), garantizando que subir sobre 100 siempre indique mejora.
+6. **Separación de granularidad (Esquema en Estrella):** Las métricas climáticas planetarias (`fact_clima_global`) se modelan separadas de las socioeconómicas (`fact_indicadores_pais`) para evitar duplicaciones en cruces y mantener su independencia frente a filtros geográficos.
 
-~~~text
+---
+
+## Estructura de Páginas del Dashboard
+
+1. **Resumen Global (`1_Resumen_Global.py`):**
+   * Tablero de 10 tarjetas KPI con último valor disponible, variación porcentual ajustada por polaridad y cobertura poblacional.
+   * Gráfico de barras divergentes de balance neto de progreso.
+   * Comparador de trayectorias normalizadas (Índice Base 100).
+2. **Progreso Humano (`2_Progreso_Humano.py`):**
+   * Panel 2×3 de tendencias ponderadas (salud, nutrición, electricidad, PIB per cápita y pobreza extrema).
+   * Gráfico de burbujas animado estilo Gapminder (`animation_frame`) con selector para 5 indicadores de bienestar frente a PIB per cápita (escala logarítmica).
+3. **Tensión Sistémica y Clima (`3_Tension_y_Clima.py`):**
+   * Evolución planetaria de CO₂ atmosférico (ppm) y anomalía de temperatura superficial (°C).
+   * Contraste de homicidios intencionales (promedio ponderado vs. mediana entre países).
+   * Desigualdad interna (Gini de ingreso vs. consumo) y auditoría apilada de países observados vs. imputados.
+4. **Explorador y Cobertura (`4_Explorador_y_Cobertura.py`):**
+   * Comparador multi-país (hasta 5 países en valores reales o Índice Base 100) con tabla auditable y exportación a CSV.
+   * Mapa mundial animado (`px.choropleth`) con escala estable por percentiles y visualización de brechas de reporte.
+   * Mapa de calor de cobertura poblacional (Indicador × Año).
+
+---
+
+## Estructura del Repositorio
+
+```text
 is-the-world-going-to-shit/
-├── data/
-│   ├── 01_raw/                  # CSV originales de Banco Mundial, PIP, NOAA y NASA GISS
-│   ├── 02_staging/              # Series normalizadas a ISO-3 e interpolación acotada de Gini
-│   └── 03_model/                # Capa Gold (Esquema en Estrella en Parquet)
-│       ├── dim_pais.parquet
-│       ├── dim_tiempo.parquet
-│       ├── dim_indicador.parquet
-│       ├── fact_poblacion.parquet
-│       ├── fact_indicadores_pais.parquet
-│       └── fact_clima_global.parquet
 ├── src/
-│   ├── config.py                # Rutas, constantes y metadatos base
-│   ├── etl/                     # Validación, transformación y construcción del modelo
-│   ├── metrics/                 # Consultas DuckDB, agregaciones ponderadas e Índice Base 100
-│   └── app/                     # Interfaz Streamlit, componentes y glosario/traducciones (i18n_es.py)
+│   ├── config.py
+│   ├── metrics/
+│   │   ├── data_loader.py
+│   │   ├── aggregations.py
+│   │   └── indexing.py
+│   └── app/
+│       ├── Home.py
+│       ├── components.py
+│       ├── i18n.py
+│       ├── theme.py
+│       └── pages/
+│           ├── 1_Resumen_Global.py
+│           ├── 2_Progreso_Humano.py
+│           ├── 3_Tension_y_Clima.py
+│           └── 4_Explorador_y_Cobertura.py
 ├── tests/
-│   └── test_metrics.py          # Pruebas unitarias de polaridad, cobertura y granularidad
+│   └── test_metrics.py
 ├── requirements.txt
 └── README.md
-~~~
+```
 
-### Ejecución local (Windows / CMD)
+---
 
-~~~cmd
-# 1. Crear y activar entorno virtual
+## Ejecución Local y Pruebas
+
+### 1. Clonar e instalar dependencias
+
+```bash
+git clone https://github.com/oscararayaoad-sys/is-the-world-going-to-shit.git
+cd is-the-world-going-to-shit
 python -m venv .venv
+```
+
+Activar entorno virtual e instalar paquetes:
+
+```bash
+# Windows (CMD)
 .venv\Scripts\activate
 pip install -r requirements.txt
+```
 
-# 2. (Opcional) Reconstruir el esquema en estrella desde data/01_raw/
-python -m src.etl.01_extract_validate
-python -m src.etl.02_transform
-python -m src.etl.03_build_star_schema
+### 2. Ejecutar pruebas unitarias
 
-# 3. Ejecutar pruebas unitarias
+Valida la lógica de Índice Base 100, polaridad, ausencia de duplicación climática y rangos de cobertura poblacional:
+
+```bash
 python -m pytest -v
+```
 
-# 4. Iniciar el dashboard
+### 3. Iniciar el dashboard
+
+```bash
 python -m streamlit run src/app/Home.py
-~~~
+```
 
-Abrir en el navegador: `http://localhost:8501`
+---
+
+## Autor
+
+**Oscar Araya D.**  
+Repositorio: [github.com/oscararayaoad-sys/is-the-world-going-to-shit](https://github.com/oscararayaoad-sys/is-the-world-going-to-shit)
