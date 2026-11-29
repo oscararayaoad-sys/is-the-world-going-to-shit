@@ -13,22 +13,15 @@ import streamlit as st
 from src.app.components import (
     cached_dim_indicador,
     cached_serie_agregada,
-    render_sidebar,
 )
-from src.app.i18n_es import (
-    COLORES_ACCESIBLES,
-    aplicar_estilo_plotly,
+from src.app.i18n import (
     get_meta_ui,
+    t,
     traducir_pais,
     traducir_region,
 )
+from src.app.theme import aplicar_estilo_plotly
 from src.metrics.data_loader import get_connection
-
-st.set_page_config(
-    page_title="Progreso Humano (1995–2025)",
-    page_icon="📈",
-    layout="wide",
-)
 
 INDICADORES_PROGRESO = [
     "esperanza_vida",
@@ -89,25 +82,25 @@ def load_gapminder_data(
         return con.execute(query, [y_ind] + params).df()
 
 
-filtros = render_sidebar()
+filtros = st.session_state["filtros"]
+lang = filtros["lang"]
+dark_mode = filtros["dark_mode"]
+paleta = filtros["palette"]
+
 dim_ind = cached_dim_indicador().set_index("indicador_id")
 
-st.title("¿Vivimos mejor que hace 30 años?")
-st.caption(
-    f"Período activo: **{filtros['anio_inicio']}–{filtros['anio_fin']}** · "
-    "Evolución de salud, nutrición, electricidad e ingresos. "
-    "Valores ponderados por población y precios comparables en **USD PPA 2021**."
-)
+st.title(t("p2_title", lang))
+st.caption(t("p2_caption", lang, ini=filtros["anio_inicio"], fin=filtros["anio_fin"]))
 
 # 1. Panel 2x3 de tendencias ponderadas
-st.subheader("¿Cómo cambió cada indicador año a año?")
-st.caption("Promedio ponderado por población (cada habitante pesa igual, sin importar el tamaño del país).")
+st.subheader(t("p2_sec1_header", lang))
+st.caption(t("p2_sec1_caption", lang))
 
 for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
     cols = st.columns(3)
     for col_idx, ind_id in enumerate(INDICADORES_PROGRESO[row_idx : row_idx + 3]):
         meta = dim_ind.loc[ind_id]
-        meta_ui = get_meta_ui(ind_id)
+        meta_ui = get_meta_ui(ind_id, lang)
         df = cached_serie_agregada(
             indicador_id=ind_id,
             regiones=filtros["regiones"],
@@ -125,13 +118,13 @@ for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
             st.caption(f"{meta_ui['subtitulo']} ({meta_ui['unidad_corta']}) · {meta_ui['fuente']}")
 
             if df.empty:
-                st.warning("Sin datos para los filtros activos.")
+                st.warning(t("p2_no_data", lang))
                 continue
 
             color_linea = (
-                COLORES_ACCESIBLES["serie_primaria"]
+                paleta["serie_primaria"]
                 if int(meta["polaridad"]) == 1
-                else COLORES_ACCESIBLES["paleta_categorica"][2]
+                else paleta["paleta_categorica"][2]
             )
             fig = go.Figure()
             fig.add_trace(
@@ -143,10 +136,10 @@ for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
                     line=dict(width=2.5, color=color_linea),
                     customdata=df[["cobertura_poblacional_pct", "paises_con_dato"]],
                     hovertemplate=(
-                        "Año: %{x}<br>"
-                        f"Promedio ponderado: %{{y:,.2f}} ({meta_ui['unidad_corta']})<br>"
-                        "Población con dato: %{customdata[0]:.1f}%<br>"
-                        "Países con dato: %{customdata[1]}<extra></extra>"
+                        f"{t('axis_year', lang)}: %{{x}}<br>"
+                        f"{t('hover_weighted', lang)}: %{{y:,.2f}} ({meta_ui['unidad_corta']})<br>"
+                        f"{t('hover_cov', lang)}: %{{customdata[0]:.1f}}%<br>"
+                        f"{t('hover_countries', lang)}: %{{customdata[1]}}<extra></extra>"
                     ),
                 )
             )
@@ -156,24 +149,27 @@ for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
                 yaxis_title="",
                 showlegend=False,
             )
-            aplicar_estilo_plotly(fig, height=260)
+            aplicar_estilo_plotly(fig, dark_mode=dark_mode, height=260)
             st.plotly_chart(fig, use_container_width=True)
 
 st.divider()
 
 # 2. Bubble Chart estilo Gapminder
-st.subheader("¿Los países con mayores ingresos también son más saludables?")
-st.caption(
-    "Ingreso promedio por persona (escala logarítmica) frente a salud en el tiempo. "
-    "El tamaño de cada burbuja representa la población del país."
-)
+st.subheader(t("p2_sec2_header", lang))
+st.caption(t("p2_sec2_caption", lang))
 
-eje_y_label = st.radio(
-    "¿Qué indicador de salud quieres comparar contra el ingreso?",
-    options=["Esperanza de vida (años)", "Mortalidad infantil (<5 años)"],
+eje_y_labels = {
+    "esperanza_vida": t("p2_opt_le", lang),
+    "mort_infantil_u5": t("p2_opt_mort", lang),
+}
+y_ind_id = st.radio(
+    t("p2_radio_y", lang),
+    options=["esperanza_vida", "mort_infantil_u5"],
+    format_func=lambda k: eje_y_labels[k],
     horizontal=True,
+    key="p2_gap_y_ind",
 )
-y_ind_id = "esperanza_vida" if "Esperanza" in eje_y_label else "mort_infantil_u5"
+eje_y_label = eje_y_labels[y_ind_id]
 
 df_gap = load_gapminder_data(
     y_ind=y_ind_id,
@@ -184,13 +180,13 @@ df_gap = load_gapminder_data(
 )
 
 if df_gap.empty:
-    st.warning("No hay datos suficientes para construir el gráfico con los filtros seleccionados.")
+    st.warning(t("p2_gap_empty", lang))
 else:
     df_gap = df_gap.copy()
-    df_gap["pais_es"] = [
-        traducir_pais(iso, nom) for iso, nom in zip(df_gap["iso3"], df_gap["nombre_pais"])
+    df_gap["pais_ui"] = [
+        traducir_pais(iso, nom, lang) for iso, nom in zip(df_gap["iso3"], df_gap["nombre_pais"])
     ]
-    df_gap["region_es"] = df_gap["region"].map(traducir_region)
+    df_gap["region_ui"] = df_gap["region"].map(lambda r: traducir_region(r, lang))
 
     x_min, x_max = df_gap["pib_pc_ppa"].min() * 0.85, df_gap["pib_pc_ppa"].max() * 1.15
     y_min, y_max = df_gap["valor_y"].min() * 0.92, df_gap["valor_y"].max() * 1.05
@@ -202,24 +198,24 @@ else:
         animation_frame="anio",
         animation_group="iso3",
         size="poblacion_total",
-        color="region_es",
-        color_discrete_sequence=COLORES_ACCESIBLES["paleta_categorica"],
-        hover_name="pais_es",
+        color="region_ui",
+        color_discrete_sequence=paleta["paleta_categorica"],
+        hover_name="pais_ui",
         log_x=True,
         size_max=55,
         range_x=[x_min, x_max],
         range_y=[y_min, y_max],
         labels={
-            "pib_pc_ppa": "Ingreso promedio · PIB per cápita (USD PPA 2021, escala log)",
+            "pib_pc_ppa": t("p2_gap_x", lang),
             "valor_y": eje_y_label,
-            "region_es": "Región",
-            "poblacion_total": "Población",
-            "anio": "Año",
+            "region_ui": t("p2_gap_region", lang),
+            "poblacion_total": t("p2_gap_pop", lang),
+            "anio": t("axis_year", lang),
         },
     )
     fig_gap.update_layout(
         margin=dict(l=10, r=10, t=20, b=20),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
     )
-    aplicar_estilo_plotly(fig_gap, height=540)
+    aplicar_estilo_plotly(fig_gap, dark_mode=dark_mode, height=540)
     st.plotly_chart(fig_gap, use_container_width=True)

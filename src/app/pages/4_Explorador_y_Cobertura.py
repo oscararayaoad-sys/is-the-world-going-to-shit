@@ -14,24 +14,17 @@ from src.app.components import (
     cached_dim_indicador,
     cached_dim_pais,
     cached_serie_agregada,
-    render_sidebar,
 )
-from src.app.i18n_es import (
-    COLORES_ACCESIBLES,
-    aplicar_estilo_plotly,
+from src.app.i18n import (
     get_meta_ui,
+    t,
     traducir_gini_tipo,
     traducir_pais,
     traducir_region,
 )
+from src.app.theme import aplicar_estilo_plotly
 from src.metrics.data_loader import get_connection
 from src.metrics.indexing import calcular_indice_base_100
-
-st.set_page_config(
-    page_title="Explorador y Cobertura (1995–2025)",
-    page_icon="🔍",
-    layout="wide",
-)
 
 
 @st.cache_data(show_spinner=False)
@@ -86,58 +79,62 @@ def load_country_series(
         return con.execute(query, params).df()
 
 
-filtros = render_sidebar()
+filtros = st.session_state["filtros"]
+lang = filtros["lang"]
+dark_mode = filtros["dark_mode"]
+colorblind_mode = filtros["colorblind_mode"]
+paleta = filtros["palette"]
+
 dim_ind = cached_dim_indicador()
 dim_pais = cached_dim_pais().copy()
 
 ind_pais_df = dim_ind[dim_ind["granularidad"] == "PAIS_ANIO"].copy()
-ind_pais_df["subtitulo_es"] = ind_pais_df["indicador_id"].map(lambda i: get_meta_ui(i)["subtitulo"])
-ind_map = dict(zip(ind_pais_df["subtitulo_es"], ind_pais_df["indicador_id"]))
+ind_ids = ind_pais_df["indicador_id"].tolist()
 
-dim_pais["pais_es"] = [
-    traducir_pais(iso, nom) for iso, nom in zip(dim_pais["iso3"], dim_pais["nombre_pais"])
+dim_pais["pais_ui"] = [
+    traducir_pais(iso, nom, lang) for iso, nom in zip(dim_pais["iso3"], dim_pais["nombre_pais"])
 ]
-dim_pais_sorted = dim_pais.sort_values("pais_es")
-paises_map = dict(zip(dim_pais_sorted["pais_es"], dim_pais_sorted["iso3"]))
+dim_pais_sorted = dim_pais.sort_values("pais_ui")
+iso3_to_name = dict(zip(dim_pais_sorted["iso3"], dim_pais_sorted["pais_ui"]))
+iso3_options = dim_pais_sorted["iso3"].tolist()
 
-st.title("¿Cómo le fue a cada país y qué tan completos son los datos?")
-st.caption(
-    f"Período activo: **{filtros['anio_inicio']}–{filtros['anio_fin']}** · "
-    "Compara hasta 5 países entre sí y audita qué porcentaje de la población tiene mediciones reales cada año."
-)
+st.title(t("p4_title", lang))
+st.caption(t("p4_caption", lang, ini=filtros["anio_inicio"], fin=filtros["anio_fin"]))
 
 # ==============================================================================
 # 1. COMPARADOR MULTI-PAÍS (1 A 5 PAÍSES)
 # ==============================================================================
-st.subheader("¿Cómo se comparan distintos países entre sí?")
-st.caption("Evolución individual por país en valores reales y en índice comparado desde el año inicial.")
+st.subheader(t("p4_sec1_header", lang))
+st.caption(t("p4_sec1_caption", lang))
 
 col_sel1, col_sel2 = st.columns([1.2, 1.8])
 with col_sel1:
-    ind_nombre = st.selectbox("¿Qué indicador quieres comparar?", options=list(ind_map.keys()))
-    ind_id = ind_map[ind_nombre]
-    meta_ind = ind_pais_df[ind_pais_df["indicador_id"] == ind_id].iloc[0]
-    meta_ui = get_meta_ui(ind_id)
+    ind_id = st.selectbox(
+        t("p4_sel_ind", lang),
+        options=ind_ids,
+        format_func=lambda i: get_meta_ui(i, lang)["subtitulo"],
+        key="p4_ind_id",
+    )
+    meta_ui = get_meta_ui(ind_id, lang)
 
 with col_sel2:
-    default_paises = [
-        p for p in ["Chile", "Estados Unidos", "China", "India", "Brasil"] if p in paises_map
-    ]
-    paises_sel = st.multiselect(
-        "Elige hasta 5 países",
-        options=list(paises_map.keys()),
-        default=default_paises[:4],
+    default_iso3 = [c for c in ["CHL", "USA", "CHN", "IND"] if c in iso3_to_name]
+    iso3_sel = st.multiselect(
+        t("p4_sel_countries", lang),
+        options=iso3_options,
+        default=default_iso3,
+        format_func=lambda iso: iso3_to_name[iso],
         max_selections=5,
-        placeholder="Selecciona uno o más países",
+        placeholder=t("p4_sel_countries_ph", lang),
+        key="p4_countries_iso3",
     )
 
-if not paises_sel:
-    st.info("Selecciona al menos un país para visualizar la comparación.")
+if not iso3_sel:
+    st.info(t("p4_empty_countries", lang))
 else:
-    iso3_tuple = tuple(paises_map[p] for p in paises_sel)
     df_paises = load_country_series(
         indicador_id=ind_id,
-        iso3_list=iso3_tuple,
+        iso3_list=tuple(iso3_sel),
         anio_inicio=filtros["anio_inicio"],
         anio_fin=filtros["anio_fin"],
         incluir_imputados=filtros["incluir_imputados"],
@@ -145,80 +142,100 @@ else:
     )
 
     if df_paises.empty:
-        st.warning("No hay observaciones disponibles para los países y filtros seleccionados.")
+        st.warning(t("p4_empty_data", lang))
     else:
         df_paises = df_paises.copy()
-        df_paises["pais_es"] = [
-            traducir_pais(iso, nom) for iso, nom in zip(df_paises["iso3"], df_paises["nombre_pais"])
+        df_paises["pais_ui"] = [
+            traducir_pais(iso, nom, lang)
+            for iso, nom in zip(df_paises["iso3"], df_paises["nombre_pais"])
         ]
-        df_paises["region_es"] = df_paises["region"].map(traducir_region)
-        df_paises["imputado_es"] = df_paises["es_imputado"].map({True: "Sí", False: "No"}).fillna("No")
-        df_paises["gini_tipo_es"] = df_paises["tipo_medicion_gini"].map(traducir_gini_tipo)
-
-        tab_abs, tab_idx = st.tabs(
-            ["Valores reales", f"Evolución comparada ({filtros['anio_inicio']} = 100)"]
+        df_paises["region_ui"] = df_paises["region"].map(lambda r: traducir_region(r, lang))
+        df_paises["imputado_ui"] = (
+            df_paises["es_imputado"]
+            .map({True: t("p4_yes", lang), False: t("p4_no", lang)})
+            .fillna(t("p4_no", lang))
+        )
+        df_paises["gini_tipo_ui"] = df_paises["tipo_medicion_gini"].map(
+            lambda v: traducir_gini_tipo(v, lang)
         )
 
-        paleta = COLORES_ACCESIBLES["paleta_categorica"]
+        tab_abs, tab_idx = st.tabs(
+            [t("p4_tab_real", lang), t("p4_tab_idx", lang, ini=filtros["anio_inicio"])]
+        )
+
+        paleta_cat = paleta["paleta_categorica"]
+        trazos = ["solid", "dash", "dot", "dashdot", "longdash"]
         marcadores = ["circle", "square", "diamond", "triangle-up", "cross"]
 
         with tab_abs:
             fig_abs = go.Figure()
-            for idx_p, (pais, grp) in enumerate(df_paises.groupby("pais_es")):
+            for idx_p, (pais, grp) in enumerate(df_paises.groupby("pais_ui")):
                 if ind_id == "indice_gini":
                     hover_tpl = (
                         f"<b>{pais}</b><br>"
-                        "Año: %{x}<br>"
-                        f"Valor: %{{y:,.2f}} ({meta_ui['unidad_corta']})<br>"
-                        "Dato rellenado: %{customdata[0]}<br>"
-                        "Tipo de encuesta: %{customdata[1]}<extra></extra>"
+                        f"{t('axis_year', lang)}: %{{x}}<br>"
+                        f"{t('p4_hover_val', lang)}: %{{y:,.2f}} ({meta_ui['unidad_corta']})<br>"
+                        f"{t('p4_hover_imp', lang)}: %{{customdata[0]}}<br>"
+                        f"{t('p4_hover_gini', lang)}: %{{customdata[1]}}<extra></extra>"
                     )
                 else:
                     hover_tpl = (
                         f"<b>{pais}</b><br>"
-                        "Año: %{x}<br>"
-                        f"Valor: %{{y:,.2f}} ({meta_ui['unidad_corta']})<extra></extra>"
+                        f"{t('axis_year', lang)}: %{{x}}<br>"
+                        f"{t('p4_hover_val', lang)}: %{{y:,.2f}} ({meta_ui['unidad_corta']})<extra></extra>"
                     )
 
+                dash_style = trazos[idx_p % len(trazos)] if colorblind_mode else "solid"
                 fig_abs.add_trace(
                     go.Scatter(
                         x=grp["anio"],
                         y=grp["valor"],
                         mode="lines+markers",
                         name=pais,
-                        line=dict(color=paleta[idx_p % len(paleta)], width=2.5),
+                        line=dict(
+                            color=paleta_cat[idx_p % len(paleta_cat)],
+                            width=2.5,
+                            dash=dash_style,
+                        ),
                         marker=dict(symbol=marcadores[idx_p % len(marcadores)], size=6),
-                        customdata=grp[["imputado_es", "gini_tipo_es"]],
+                        customdata=grp[["imputado_ui", "gini_tipo_ui"]],
                         hovertemplate=hover_tpl,
                     )
                 )
             fig_abs.update_layout(
                 margin=dict(l=10, r=10, t=20, b=20),
-                xaxis_title="Año",
+                xaxis_title=t("axis_year", lang),
                 yaxis_title=f"{meta_ui['subtitulo']} ({meta_ui['unidad_corta']})",
                 hovermode="x unified",
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
-            aplicar_estilo_plotly(fig_abs, height=380)
+            aplicar_estilo_plotly(fig_abs, dark_mode=dark_mode, height=380)
             st.plotly_chart(fig_abs, use_container_width=True)
 
         with tab_idx:
             fig_idx = go.Figure()
-            for idx_p, (pais, grp) in enumerate(df_paises.groupby("pais_es")):
+            for idx_p, (pais, grp) in enumerate(df_paises.groupby("pais_ui")):
                 tmp = grp[["anio", "valor", "polaridad"]].rename(columns={"valor": "valor_ponderado"})
                 tmp["valor_mediana"] = tmp["valor_ponderado"]
                 idx_df = calcular_indice_base_100(tmp, anio_base=filtros["anio_inicio"])
+
+                dash_style = trazos[idx_p % len(trazos)] if colorblind_mode else "solid"
                 fig_idx.add_trace(
                     go.Scatter(
                         x=idx_df["anio"],
                         y=idx_df["indice_base_100"],
                         mode="lines+markers",
                         name=pais,
-                        line=dict(color=paleta[idx_p % len(paleta)], width=2.5),
+                        line=dict(
+                            color=paleta_cat[idx_p % len(paleta_cat)],
+                            width=2.5,
+                            dash=dash_style,
+                        ),
                         marker=dict(symbol=marcadores[idx_p % len(marcadores)], size=6),
                         hovertemplate=(
-                            f"<b>{pais}</b><br>Año: %{{x}}<br>"
-                            "Índice comparado: %{y:.1f}<extra></extra>"
+                            f"<b>{pais}</b><br>"
+                            f"{t('axis_year', lang)}: %{{x}}<br>"
+                            f"{t('hover_idx', lang)}: %{{y:.1f}}<extra></extra>"
                         ),
                     )
                 )
@@ -226,44 +243,44 @@ else:
                 y=100,
                 line_dash="dash",
                 line_width=1.5,
-                line_color=COLORES_ACCESIBLES["neutro"],
-                annotation_text=f"Inicio ({filtros['anio_inicio']} = 100)",
+                line_color=paleta["neutro"],
+                annotation_text=t("annot_start", lang, ini=filtros["anio_inicio"]),
             )
             fig_idx.update_layout(
                 margin=dict(l=10, r=10, t=20, b=20),
-                xaxis_title="Año",
-                yaxis_title="Índice de progreso (>100 = mejora, <100 = retroceso)",
+                xaxis_title=t("axis_year", lang),
+                yaxis_title=t("axis_base100", lang),
                 hovermode="x unified",
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
-            aplicar_estilo_plotly(fig_idx, height=380)
+            aplicar_estilo_plotly(fig_idx, dark_mode=dark_mode, height=380)
             st.plotly_chart(fig_idx, use_container_width=True)
 
         # Tabla Auditable + Descarga CSV
-        with st.expander("¿Quieres revisar los datos exactos? (Tabla descargable en CSV)", expanded=False):
+        with st.expander(t("p4_expander", lang), expanded=False):
             df_tabla = df_paises[[
-                "anio", "iso3", "pais_es", "region_es",
-                "valor", "unidad", "anio_base_ppa", "imputado_es",
-                "metodo_imputacion", "gini_tipo_es", "poblacion_total",
+                "anio", "iso3", "pais_ui", "region_ui",
+                "valor", "unidad", "anio_base_ppa", "imputado_ui",
+                "metodo_imputacion", "gini_tipo_ui", "poblacion_total",
             ]].rename(columns={
-                "anio": "Año",
-                "iso3": "Código",
-                "pais_es": "País",
-                "region_es": "Región",
-                "valor": "Valor",
-                "unidad": "Unidad",
-                "anio_base_ppa": "Año base PPA",
-                "imputado_es": "Dato rellenado",
-                "metodo_imputacion": "Método",
-                "gini_tipo_es": "Tipo de encuesta",
-                "poblacion_total": "Población",
+                "anio": t("col_anio", lang),
+                "iso3": t("col_iso3", lang),
+                "pais_ui": t("col_pais", lang),
+                "region_ui": t("col_region", lang),
+                "valor": t("col_valor", lang),
+                "unidad": t("col_unidad", lang),
+                "anio_base_ppa": t("col_ppa", lang),
+                "imputado_ui": t("col_imp", lang),
+                "metodo_imputacion": t("col_metodo", lang),
+                "gini_tipo_ui": t("col_gini", lang),
+                "poblacion_total": t("col_pob", lang),
             })
             st.dataframe(df_tabla, use_container_width=True, hide_index=True)
             csv_bytes = df_tabla.to_csv(index=False).encode("utf-8")
             st.download_button(
-                label="Descargar datos en CSV",
+                label=t("p4_download", lang),
                 data=csv_bytes,
-                file_name=f"datos_{ind_id}_{filtros['anio_inicio']}_{filtros['anio_fin']}.csv",
+                file_name=f"data_{ind_id}_{filtros['anio_inicio']}_{filtros['anio_fin']}.csv",
                 mime="text/csv",
             )
 
@@ -272,11 +289,8 @@ st.divider()
 # ==============================================================================
 # 2. HEATMAP DE COBERTURA POBLACIONAL (INDICADOR x AÑO)
 # ==============================================================================
-st.subheader("¿Qué tan completos son los datos año a año?")
-st.caption(
-    "Porcentaje de la población con dato disponible por indicador y año. "
-    "Permite detectar rezagos de publicación en encuestas recientes (como desnutrición crónica, pobreza extrema y desigualdad)."
-)
+st.subheader(t("p4_sec2_header", lang))
+st.caption(t("p4_sec2_caption", lang))
 
 cov_frames = []
 for _, row in ind_pais_df.iterrows():
@@ -289,24 +303,28 @@ for _, row in ind_pais_df.iterrows():
         tipo_medicion_gini=filtros["tipo_medicion_gini"],
     )
     s = s[s["anio"].between(filtros["anio_inicio"], filtros["anio_fin"])].copy()
-    s["indicador_es"] = row["subtitulo_es"]
-    cov_frames.append(s[["indicador_es", "anio", "cobertura_poblacional_pct"]])
+    s["indicador_ui"] = get_meta_ui(row["indicador_id"], lang)["subtitulo"]
+    cov_frames.append(s[["indicador_ui", "anio", "cobertura_poblacional_pct"]])
 
 df_cov = pd.concat(cov_frames, ignore_index=True)
 pivot_cov = df_cov.pivot(
-    index="indicador_es", columns="anio", values="cobertura_poblacional_pct"
+    index="indicador_ui", columns="anio", values="cobertura_poblacional_pct"
 ).fillna(0.0)
 
 fig_heat = px.imshow(
     pivot_cov,
     aspect="auto",
-    color_continuous_scale=COLORES_ACCESIBLES["escala_cobertura"],
+    color_continuous_scale=paleta["escala_cobertura"],
     zmin=0,
     zmax=100,
-    labels=dict(x="Año", y="Indicador", color="Población con dato (%)"),
+    labels=dict(
+        x=t("axis_year", lang),
+        y=t("p4_heat_ind", lang),
+        color=t("p4_heat_color", lang),
+    ),
 )
 fig_heat.update_layout(
     margin=dict(l=10, r=10, t=20, b=20),
 )
-aplicar_estilo_plotly(fig_heat, height=380)
+aplicar_estilo_plotly(fig_heat, dark_mode=dark_mode, height=380)
 st.plotly_chart(fig_heat, use_container_width=True)
