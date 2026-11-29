@@ -4,6 +4,7 @@ from src.app.i18n import (
     INDICADOR_UI,
     t,
     traducir_ingreso,
+    traducir_pais,
     traducir_region,
 )
 from src.app.theme import get_palette, inject_theme_css
@@ -30,6 +31,7 @@ _DEFAULTS_PERSIST = {
     "pref_anios": (ANIO_INICIO, ANIO_FIN),
     "pref_regiones": [],
     "pref_ingresos": [],
+    "pref_paises": [],
     "pref_gini_imputados": True,
     "pref_gini_tipo": "all",
 }
@@ -74,6 +76,7 @@ def cached_resumen_30_anos(
     grupos_ingreso: tuple[str, ...] | None,
     incluir_imputados: bool,
     tipo_medicion_gini: str | None,
+    iso3_list: tuple[str, ...] | None = None,
 ):
     return get_resumen_30_anos(
         indicador_id=indicador_id,
@@ -84,6 +87,7 @@ def cached_resumen_30_anos(
         grupos_ingreso=list(grupos_ingreso) if grupos_ingreso else None,
         incluir_imputados=incluir_imputados,
         tipo_medicion_gini=tipo_medicion_gini,
+        iso3_list=list(iso3_list) if iso3_list else None,
     )
 
 
@@ -96,12 +100,13 @@ def cached_indice_base_100(
     grupos_ingreso: tuple[str, ...] | None,
     incluir_imputados: bool,
     tipo_medicion_gini: str | None,
+    iso3_list: tuple[str, ...] | None = None,
 ):
     df = cached_serie_agregada(
         indicador_id=indicador_id,
         regiones=regiones,
         grupos_ingreso=grupos_ingreso,
-        iso3_list=None,
+        iso3_list=iso3_list,
         incluir_imputados=incluir_imputados,
         tipo_medicion_gini=tipo_medicion_gini,
     )
@@ -131,6 +136,7 @@ def render_sidebar() -> dict:
     st.session_state["_w_anios"] = st.session_state["pref_anios"]
     st.session_state["_w_regiones"] = st.session_state["pref_regiones"]
     st.session_state["_w_ingresos"] = st.session_state["pref_ingresos"]
+    st.session_state["_w_paises"] = st.session_state["pref_paises"]
     st.session_state["_w_gini_imputados"] = st.session_state["pref_gini_imputados"]
     st.session_state["_w_gini_tipo"] = st.session_state["pref_gini_tipo"]
 
@@ -166,7 +172,7 @@ def render_sidebar() -> dict:
     # ==========================================================================
     # 2. FILTROS GLOBALES PERSISTENTES
     # ==========================================================================
-    dim_pais = cached_dim_pais()
+    dim_pais = cached_dim_pais().copy()
     regiones_raw = sorted(
         dim_pais["region"].dropna().unique().tolist(),
         key=lambda r: traducir_region(r, lang),
@@ -175,6 +181,14 @@ def render_sidebar() -> dict:
         dim_pais["grupo_ingreso"].dropna().unique().tolist(),
         key=lambda g: _ORDEN_INGRESOS_RAW.index(g) if g in _ORDEN_INGRESOS_RAW else 99,
     )
+
+    dim_pais["pais_ui"] = [
+        traducir_pais(iso, nom, lang)
+        for iso, nom in zip(dim_pais["iso3"], dim_pais["nombre_pais"])
+    ]
+    dim_pais_sorted = dim_pais.sort_values("pais_ui")
+    iso3_to_name = dict(zip(dim_pais_sorted["iso3"], dim_pais_sorted["pais_ui"]))
+    paises_options = dim_pais_sorted["iso3"].tolist()
 
     st.sidebar.title(t("sb_title", lang))
     st.sidebar.caption(t("sb_caption", lang))
@@ -209,6 +223,21 @@ def render_sidebar() -> dict:
         key="_w_ingresos",
         on_change=_sync,
         args=("_w_ingresos", "pref_ingresos"),
+    )
+
+    paises_sel = st.sidebar.multiselect(
+        "Países específicos" if lang == "es" else "Specific countries",
+        options=paises_options,
+        format_func=lambda iso: iso3_to_name.get(iso, iso),
+        placeholder="Todos los países" if lang == "es" else "All countries",
+        help=(
+            "Aísla uno o más países en todo el dashboard. Las métricas climáticas globales no cambian."
+            if lang == "es"
+            else "Isolates one or more countries across the dashboard. Planetary climate metrics remain unchanged."
+        ),
+        key="_w_paises",
+        on_change=_sync,
+        args=("_w_paises", "pref_paises"),
     )
 
     st.sidebar.divider()
@@ -251,6 +280,7 @@ def render_sidebar() -> dict:
         "anio_fin": rango_anios[1],
         "regiones": tuple(regiones_sel) if regiones_sel else None,
         "grupos_ingreso": tuple(ingresos_sel) if ingresos_sel else None,
+        "paises": tuple(paises_sel) if paises_sel else None,
         "incluir_imputados": incluir_imputados,
         "tipo_medicion_gini": tipo_medicion_gini,
     }

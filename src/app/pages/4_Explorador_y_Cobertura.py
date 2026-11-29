@@ -88,6 +88,7 @@ def load_world_map_data(
     grupos_ingreso: tuple[str, ...] | None,
     incluir_imputados: bool,
     tipo_medicion_gini: str | None,
+    iso3_list: tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
     where = [
         "f.indicador_id = ?",
@@ -105,6 +106,11 @@ def load_world_map_data(
         ph = ", ".join(["?"] * len(grupos_ingreso))
         where.append(f"p.grupo_ingreso IN ({ph})")
         params.extend(grupos_ingreso)
+
+    if iso3_list:
+        ph = ", ".join(["?"] * len(iso3_list))
+        where.append(f"p.iso3 IN ({ph})")
+        params.extend(iso3_list)
 
     if not incluir_imputados:
         where.append("f.es_imputado = FALSE")
@@ -362,6 +368,7 @@ df_map = load_world_map_data(
     grupos_ingreso=filtros["grupos_ingreso"],
     incluir_imputados=filtros["incluir_imputados"],
     tipo_medicion_gini=filtros["tipo_medicion_gini"],
+    iso3_list=filtros["paises"],
 )
 
 if df_map.empty:
@@ -429,7 +436,7 @@ for _, row in ind_pais_df.iterrows():
         indicador_id=row["indicador_id"],
         regiones=filtros["regiones"],
         grupos_ingreso=filtros["grupos_ingreso"],
-        iso3_list=None,
+        iso3_list=filtros["paises"],
         incluir_imputados=filtros["incluir_imputados"],
         tipo_medicion_gini=filtros["tipo_medicion_gini"],
     )

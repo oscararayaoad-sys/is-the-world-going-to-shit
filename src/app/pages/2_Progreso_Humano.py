@@ -32,6 +32,14 @@ INDICADORES_PROGRESO = [
     "pobreza_extrema_215",
 ]
 
+INDICADORES_GAPMINDER = [
+    "esperanza_vida",
+    "mort_infantil_u5",
+    "stunting_u5",
+    "acceso_electricidad",
+    "pobreza_extrema_215",
+]
+
 
 @st.cache_data(show_spinner=False)
 def load_gapminder_data(
@@ -40,6 +48,7 @@ def load_gapminder_data(
     anio_fin: int,
     regiones: tuple[str, ...] | None,
     grupos_ingreso: tuple[str, ...] | None,
+    iso3_list: tuple[str, ...] | None = None,
 ) -> pd.DataFrame:
     where = ["p.anio BETWEEN ? AND ?"]
     params: list = [anio_inicio, anio_fin]
@@ -53,6 +62,11 @@ def load_gapminder_data(
         ph = ", ".join(["?"] * len(grupos_ingreso))
         where.append(f"d.grupo_ingreso IN ({ph})")
         params.extend(grupos_ingreso)
+
+    if iso3_list:
+        ph = ", ".join(["?"] * len(iso3_list))
+        where.append(f"d.iso3 IN ({ph})")
+        params.extend(iso3_list)
 
     where_clause = " AND ".join(where)
 
@@ -105,7 +119,7 @@ for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
             indicador_id=ind_id,
             regiones=filtros["regiones"],
             grupos_ingreso=filtros["grupos_ingreso"],
-            iso3_list=None,
+            iso3_list=filtros["paises"],
             incluir_imputados=filtros["incluir_imputados"],
             tipo_medicion_gini=filtros["tipo_medicion_gini"],
         )
@@ -154,22 +168,23 @@ for row_idx in range(0, len(INDICADORES_PROGRESO), 3):
 
 st.divider()
 
-# 2. Bubble Chart estilo Gapminder
+# 2. Bubble Chart estilo Gapminder (5 indicadores de progreso humano)
 st.subheader(t("p2_sec2_header", lang))
 st.caption(t("p2_sec2_caption", lang))
 
-eje_y_labels = {
-    "esperanza_vida": t("p2_opt_le", lang),
-    "mort_infantil_u5": t("p2_opt_mort", lang),
-}
-y_ind_id = st.radio(
-    t("p2_radio_y", lang),
-    options=["esperanza_vida", "mort_infantil_u5"],
-    format_func=lambda k: eje_y_labels[k],
-    horizontal=True,
-    key="p2_gap_y_ind",
-)
-eje_y_label = eje_y_labels[y_ind_id]
+col_y, _ = st.columns([1.4, 2])
+with col_y:
+    y_ind_id = st.selectbox(
+        t("p2_radio_y", lang),
+        options=INDICADORES_GAPMINDER,
+        format_func=lambda k: (
+            f"{get_meta_ui(k, lang)['subtitulo']} ({get_meta_ui(k, lang)['unidad_corta']})"
+        ),
+        key="p2_gap_y_ind",
+    )
+
+meta_y = get_meta_ui(y_ind_id, lang)
+eje_y_label = f"{meta_y['subtitulo']} ({meta_y['unidad_corta']})"
 
 df_gap = load_gapminder_data(
     y_ind=y_ind_id,
@@ -177,6 +192,7 @@ df_gap = load_gapminder_data(
     anio_fin=filtros["anio_fin"],
     regiones=filtros["regiones"],
     grupos_ingreso=filtros["grupos_ingreso"],
+    iso3_list=filtros["paises"],
 )
 
 if df_gap.empty:
@@ -189,7 +205,9 @@ else:
     df_gap["region_ui"] = df_gap["region"].map(lambda r: traducir_region(r, lang))
 
     x_min, x_max = df_gap["pib_pc_ppa"].min() * 0.85, df_gap["pib_pc_ppa"].max() * 1.15
-    y_min, y_max = df_gap["valor_y"].min() * 0.92, df_gap["valor_y"].max() * 1.05
+    raw_y_min, raw_y_max = float(df_gap["valor_y"].min()), float(df_gap["valor_y"].max())
+    y_pad = max((raw_y_max - raw_y_min) * 0.06, 1.0)
+    y_min, y_max = raw_y_min - y_pad, raw_y_max + y_pad
 
     fig_gap = px.scatter(
         df_gap,

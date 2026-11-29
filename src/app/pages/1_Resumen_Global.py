@@ -39,7 +39,9 @@ colorblind_mode = filtros["colorblind_mode"]
 paleta = filtros["palette"]
 
 dim_ind = cached_dim_indicador().set_index("indicador_id")
-tiene_filtro_geo = bool(filtros["regiones"] or filtros["grupos_ingreso"])
+tiene_filtro_geo = bool(
+    filtros["regiones"] or filtros["grupos_ingreso"] or filtros["paises"]
+)
 
 st.title(t("home_title", lang))
 st.caption(t("home_caption", lang, ini=filtros["anio_inicio"], fin=filtros["anio_fin"]))
@@ -63,6 +65,7 @@ for ind_id in ORDEN_KPIS:
         grupos_ingreso=None if es_global else filtros["grupos_ingreso"],
         incluir_imputados=filtros["incluir_imputados"],
         tipo_medicion_gini=filtros["tipo_medicion_gini"] if ind_id == "indice_gini" else None,
+        iso3_list=None if es_global else filtros["paises"],
     )
     res.update({
         "pregunta": meta_ui["pregunta"],
@@ -214,6 +217,7 @@ with col_der:
                 grupos_ingreso=None if es_global else filtros["grupos_ingreso"],
                 incluir_imputados=filtros["incluir_imputados"],
                 tipo_medicion_gini=filtros["tipo_medicion_gini"] if ind_id == "indice_gini" else None,
+                iso3_list=None if es_global else filtros["paises"],
             )
             serie = serie[serie["anio"].between(filtros["anio_inicio"], filtros["anio_fin"])].dropna(
                 subset=["indice_base_100"]

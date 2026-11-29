@@ -16,7 +16,9 @@ filtros = st.session_state["filtros"]
 lang = filtros["lang"]
 dark_mode = filtros["dark_mode"]
 paleta = filtros["palette"]
-tiene_filtro_geo = bool(filtros["regiones"] or filtros["grupos_ingreso"])
+tiene_filtro_geo = bool(
+    filtros["regiones"] or filtros["grupos_ingreso"] or filtros["paises"]
+)
 
 st.title(t("p3_title", lang))
 st.caption(t("p3_caption", lang, ini=filtros["anio_inicio"], fin=filtros["anio_fin"]))
@@ -118,7 +120,7 @@ df_hom = cached_serie_agregada(
     indicador_id="homicidios_100k",
     regiones=filtros["regiones"],
     grupos_ingreso=filtros["grupos_ingreso"],
-    iso3_list=None,
+    iso3_list=filtros["paises"],
     incluir_imputados=True,
     tipo_medicion_gini=None,
 )
@@ -183,7 +185,7 @@ df_gini_inc = cached_serie_agregada(
     indicador_id="indice_gini",
     regiones=filtros["regiones"],
     grupos_ingreso=filtros["grupos_ingreso"],
-    iso3_list=None,
+    iso3_list=filtros["paises"],
     incluir_imputados=filtros["incluir_imputados"],
     tipo_medicion_gini="income",
 )
@@ -195,7 +197,7 @@ df_gini_con = cached_serie_agregada(
     indicador_id="indice_gini",
     regiones=filtros["regiones"],
     grupos_ingreso=filtros["grupos_ingreso"],
-    iso3_list=None,
+    iso3_list=filtros["paises"],
     incluir_imputados=filtros["incluir_imputados"],
     tipo_medicion_gini="consumption",
 )
@@ -207,7 +209,7 @@ df_gini_all = cached_serie_agregada(
     indicador_id="indice_gini",
     regiones=filtros["regiones"],
     grupos_ingreso=filtros["grupos_ingreso"],
-    iso3_list=None,
+    iso3_list=filtros["paises"],
     incluir_imputados=filtros["incluir_imputados"],
     tipo_medicion_gini=filtros["tipo_medicion_gini"],
 )

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.config import DATA_MODEL
+from src.config import ANIO_FIN, ANIO_INICIO, DATA_MODEL
 from src.metrics.data_loader import get_connection
 
 
@@ -148,16 +148,29 @@ def get_serie_agregada(
 
 def get_resumen_30_anos(
     indicador_id: str,
-    anio_inicio: int = 1995,
-    anio_fin: int = 2025,
+    anio_inicio: int = ANIO_INICIO,
+    anio_fin: int = ANIO_FIN,
     usar_mediana: bool = False,
-    **kwargs,
+    regiones: list[str] | None = None,
+    grupos_ingreso: list[str] | None = None,
+    incluir_imputados: bool = True,
+    tipo_medicion_gini: str | None = None,
+    iso3_list: list[str] | None = None,
+    model_dir: Path = DATA_MODEL,
 ) -> dict:
     """
     Calcula valor inicial, valor final, variación % bruta y variación % ajustada por polaridad.
     Si el año exacto de inicio/fin no tiene datos, toma el primer/último año disponible en la ventana.
     """
-    df = get_serie_agregada(indicador_id, **kwargs)
+    df = get_serie_agregada(
+        indicador_id=indicador_id,
+        regiones=regiones,
+        grupos_ingreso=grupos_ingreso,
+        iso3_list=iso3_list,
+        incluir_imputados=incluir_imputados,
+        tipo_medicion_gini=tipo_medicion_gini,
+        model_dir=model_dir,
+    )
     col_val = "valor_mediana" if usar_mediana else "valor_ponderado"
     valid = df[df["anio"].between(anio_inicio, anio_fin) & df[col_val].notna()].copy()
 
