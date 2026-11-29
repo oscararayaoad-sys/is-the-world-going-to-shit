@@ -26,7 +26,7 @@ _ORDEN_INGRESOS_RAW = [
 _DEFAULTS_PERSIST = {
     "lang": "es",
     "pref_colorblind_mode": False,
-    "pref_dark_mode": False,
+    "pref_dark_mode": True,
     "pref_anios": (ANIO_INICIO, ANIO_FIN),
     "pref_regiones": [],
     "pref_ingresos": [],

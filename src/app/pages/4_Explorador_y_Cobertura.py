@@ -79,6 +79,58 @@ def load_country_series(
         return con.execute(query, params).df()
 
 
+@st.cache_data(show_spinner=False)
+def load_world_map_data(
+    indicador_id: str,
+    anio_inicio: int,
+    anio_fin: int,
+    regiones: tuple[str, ...] | None,
+    grupos_ingreso: tuple[str, ...] | None,
+    incluir_imputados: bool,
+    tipo_medicion_gini: str | None,
+) -> pd.DataFrame:
+    where = [
+        "f.indicador_id = ?",
+        "f.anio BETWEEN ? AND ?",
+        "f.valor IS NOT NULL",
+    ]
+    params: list = [indicador_id, anio_inicio, anio_fin]
+
+    if regiones:
+        ph = ", ".join(["?"] * len(regiones))
+        where.append(f"p.region IN ({ph})")
+        params.extend(regiones)
+
+    if grupos_ingreso:
+        ph = ", ".join(["?"] * len(grupos_ingreso))
+        where.append(f"p.grupo_ingreso IN ({ph})")
+        params.extend(grupos_ingreso)
+
+    if not incluir_imputados:
+        where.append("f.es_imputado = FALSE")
+    if tipo_medicion_gini and indicador_id == "indice_gini":
+        where.append("f.tipo_medicion_gini = ?")
+        params.append(tipo_medicion_gini)
+
+    where_clause = " AND ".join(where)
+    query = f"""
+    SELECT
+        f.anio,
+        f.iso3,
+        p.nombre_pais,
+        p.region,
+        i.polaridad,
+        f.valor
+    FROM fact_indicadores_pais f
+    INNER JOIN dim_pais p ON f.iso3 = p.iso3
+    INNER JOIN dim_indicador i ON f.indicador_id = i.indicador_id
+    WHERE {where_clause}
+    ORDER BY f.anio, f.iso3
+    """
+    with get_connection() as con:
+        return con.execute(query, params).df()
+
+
 filtros = st.session_state["filtros"]
 lang = filtros["lang"]
 dark_mode = filtros["dark_mode"]
@@ -287,9 +339,88 @@ else:
 st.divider()
 
 # ==============================================================================
-# 2. HEATMAP DE COBERTURA POBLACIONAL (INDICADOR x AÑO)
+# 2. MAPA MUNDIAL ANIMADO (EVOLUCIÓN GEOGRÁFICA EN EL TIEMPO)
 # ==============================================================================
-st.subheader(t("p4_sec2_header", lang))
+map_header = (
+    f"2. Mapa mundial animado: {meta_ui['subtitulo']}"
+    if lang == "es"
+    else f"2. Animated world map: {meta_ui['subtitulo']}"
+)
+map_caption = (
+    "Evolución geográfica del indicador seleccionado. Los países en gris no reportan dato en ese año."
+    if lang == "es"
+    else "Geographic evolution of the selected indicator. Countries in gray have no reported data for that year."
+)
+st.subheader(map_header)
+st.caption(map_caption)
+
+df_map = load_world_map_data(
+    indicador_id=ind_id,
+    anio_inicio=filtros["anio_inicio"],
+    anio_fin=filtros["anio_fin"],
+    regiones=filtros["regiones"],
+    grupos_ingreso=filtros["grupos_ingreso"],
+    incluir_imputados=filtros["incluir_imputados"],
+    tipo_medicion_gini=filtros["tipo_medicion_gini"],
+)
+
+if df_map.empty:
+    st.warning(t("p4_empty_data", lang))
+else:
+    df_map = df_map.copy()
+    df_map["pais_ui"] = [
+        traducir_pais(iso, nom, lang) for iso, nom in zip(df_map["iso3"], df_map["nombre_pais"])
+    ]
+    polaridad = int(df_map["polaridad"].iloc[0])
+    escala_mapa = "YlGnBu" if polaridad == 1 else "YlOrRd"
+
+    v_min = float(df_map["valor"].quantile(0.02))
+    v_max = float(df_map["valor"].quantile(0.98))
+    if v_min >= v_max:
+        v_min, v_max = float(df_map["valor"].min()), float(df_map["valor"].max())
+
+    fig_map = px.choropleth(
+        df_map,
+        locations="iso3",
+        color="valor",
+        hover_name="pais_ui",
+        animation_frame="anio",
+        color_continuous_scale=escala_mapa,
+        range_color=[v_min, v_max],
+        projection="natural earth",
+        labels={
+            "valor": f"{meta_ui['subtitulo']} ({meta_ui['unidad_corta']})",
+            "anio": t("axis_year", lang),
+        },
+    )
+    fig_map.update_geos(
+        bgcolor="rgba(0,0,0,0)",
+        showframe=False,
+        showcoastlines=True,
+        coastlinecolor="#30363D" if dark_mode else "#CBD5E1",
+        showland=True,
+        landcolor="#1E2430" if dark_mode else "#E5E7EB",
+        showcountries=True,
+        countrycolor="#30363D" if dark_mode else "#CBD5E1",
+    )
+    fig_map.update_layout(
+        margin=dict(l=0, r=0, t=10, b=0),
+        coloraxis_colorbar=dict(title=meta_ui["unidad_corta"]),
+    )
+    aplicar_estilo_plotly(fig_map, dark_mode=dark_mode, height=520)
+    st.plotly_chart(fig_map, use_container_width=True)
+
+st.divider()
+
+# ==============================================================================
+# 3. HEATMAP DE COBERTURA POBLACIONAL (INDICADOR x AÑO)
+# ==============================================================================
+heat_header = (
+    "3. Mapa de calor de cobertura poblacional (Indicador × Año)"
+    if lang == "es"
+    else "3. Population coverage heatmap (Indicator × Year)"
+)
+st.subheader(heat_header)
 st.caption(t("p4_sec2_caption", lang))
 
 cov_frames = []
